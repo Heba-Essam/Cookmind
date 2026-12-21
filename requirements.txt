@@ -3,5 +3,4 @@ streamlit
 torch
 transformers
 numpy
-yt-dlp
 requests
