@@ -88,9 +88,9 @@ def mmss(s):
 @st.cache_data(show_spinner="Writing the summary...")
 def summarize(timeline):
     r = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {st.secrets['GROQ_API_KEY']}"},
-        json={"model": "qwen/qwen3.8-27b", "reasoning_effort": "none",
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        headers={"Authorization": f"Bearer {st.secrets['GEMINI_API_KEY']}"},
+        json={"model": "gemini-3.5-flash-lite",
               "messages": [
                   {"role": "system", "content": "Summarize this cooking video in one short paragraph "
                    "of plain English, using only the detected actions and objects. The detections can "
