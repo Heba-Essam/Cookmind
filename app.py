@@ -1,10 +1,9 @@
-import glob, json, subprocess, tempfile
+import json, subprocess, tempfile
 import numpy as np
 import streamlit as st
 import torch
 import torch.nn as nn
 from transformers import VideoMAEModel
-import yt_dlp
 import requests
 
 class CookMindGRU2(nn.Module):
@@ -30,17 +29,6 @@ def load_models():
     with open("classes.json") as f:
         names = json.load(f)
     return mae.eval(), gru.eval(), names
-
-def download(url, folder):
-    opts = {"format": "bv*[height<=480]/b[height<=480]/b",
-            "outtmpl": f"{folder}/video.%(ext)s",
-            "noplaylist": True, "max_filesize": 200_000_000}
-    with yt_dlp.YoutubeDL(opts) as y:
-        y.download([url])
-    files = glob.glob(f"{folder}/video.*")
-    if not files:
-        raise ValueError("Nothing was downloaded (the video may be too large).")
-    return files[0]
 
 def read_frames(path, seconds):
     cmd = ["ffmpeg", "-v", "error", "-i", path, "-t", str(seconds),
@@ -101,9 +89,7 @@ def summarize(timeline):
     return r.json()["choices"][0]["message"]["content"]
 
 st.title("CookMind")
-tab1, tab2 = st.tabs(["Upload a video", "Paste a link"])
-file = tab1.file_uploader("Cooking video", type=["mp4", "mov", "avi", "mkv", "webm"])
-url = tab2.text_input("Video link (YouTube or a direct .mp4 link)")
+file = st.file_uploader("Cooking video", type=["mp4", "mov", "avi", "mkv", "webm"])
 seconds = st.slider("Seconds to analyze (shorter is faster)", 10, 180, 60)
 thr = st.slider("Confidence threshold", 0.1, 0.9, 0.5, 0.05)
 
@@ -111,16 +97,12 @@ if st.button("Analyze", type="primary"):
     st.session_state.pop("result", None)
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            if url.startswith(("http://", "https://")):
-                with st.spinner("Downloading..."):
-                    path = download(url, tmp)
-            elif file:
-                path = f"{tmp}/upload"
-                with open(path, "wb") as f:
-                    f.write(file.getbuffer())
-            else:
-                st.warning("Upload a video or paste a link first.")
+            if not file:
+                st.warning("Upload a video first.")
                 st.stop()
+            path = f"{tmp}/upload"
+            with open(path, "wb") as f:
+                f.write(file.getbuffer())
             st.session_state.result = analyze(path, seconds)
     except Exception as e:
         st.error(f"Could not analyze this video: {e}")
