@@ -5,6 +5,7 @@ import torch
 import torch.nn as nn
 from transformers import VideoMAEModel
 import yt_dlp
+import requests
 
 class CookMindGRU2(nn.Module):
     def __init__(self, num_verbs, num_nouns):
@@ -84,6 +85,21 @@ def segments(binary, names, min_len=3, max_gap=2):
 def mmss(s):
     return f"{s // 60:02d}:{s % 60:02d}"
 
+@st.cache_data(show_spinner="Writing the summary...")
+def summarize(timeline):
+    r = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {st.secrets['GROQ_API_KEY']}"},
+        json={"model": "qwen/qwen3.8-27b", "reasoning_effort": "none",
+              "messages": [
+                  {"role": "system", "content": "Summarize this cooking video in one short paragraph "
+                   "of plain English, using only the detected actions and objects. The detections can "
+                   "be wrong, so don't invent a dish or steps, and say 'appears to' when unsure."},
+                  {"role": "user", "content": timeline}]},
+        timeout=60)
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
 st.title("CookMind")
 tab1, tab2 = st.tabs(["Upload a video", "Paste a link"])
 file = tab1.file_uploader("Cooking video", type=["mp4", "mov", "avi", "mkv", "webm"])
@@ -118,6 +134,13 @@ if "result" in st.session_state:
         objs = sorted({n for n, a, b in nouns if min(e, b) - max(s, a) >= 0.5 * (e - s)})
         rows.append({"Start": mmss(s), "End": mmss(e), "Action": v, "Objects": ", ".join(objs)})
     if rows:
+        step = max(1, len(rows) // 80)
+        text = "\n".join(f"{r['Start']}-{r['End']} {r['Action']} ({r['Objects']})" for r in rows[::step])
+        st.subheader("Summary")
+        try:
+            st.write(summarize(text))
+        except Exception as e:
+            st.error(f"Summary unavailable: {e}")
         st.subheader("Timeline")
         st.dataframe(rows, hide_index=True)
     else:
